@@ -1,0 +1,202 @@
+package com.example.account
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+sealed interface AccountResult<out T> {
+    data class Success<T>(val value: T) : AccountResult<T>
+    data class Failure(val message: String) : AccountResult<Nothing>
+}
+
+class AccountRepository(
+    context: Context,
+    private val baseUrl: String,
+    private val sessionStore: SecureSessionStore = SecureSessionStore(context)
+) {
+    fun savedToken(): String? = sessionStore.readToken()
+
+    suspend fun register(request: RegisterRequest): AccountResult<AuthData> {
+        val validation = validateRegistration(request)
+        if (validation != null) return AccountResult.Failure(validation)
+        val body = JSONObject().apply {
+            put("full_name", request.full_name.trim())
+            put("phone_number", request.phone_number.trim())
+            put("password", request.password)
+            put("confirm_password", request.confirm_password)
+            put("accepted_terms", request.accepted_terms)
+        }
+        return parseAuth(send("POST", "api/register.php", body))
+    }
+
+    suspend fun login(request: LoginRequest): AccountResult<AuthData> {
+        if (request.phone_number.trim().isEmpty() || request.password.isEmpty()) {
+            return AccountResult.Failure("Phone number and password are required.")
+        }
+        val body = JSONObject().apply {
+            put("phone_number", request.phone_number.trim())
+            put("password", request.password)
+        }
+        return parseAuth(send("POST", "api/login.php", body))
+    }
+
+    suspend fun logout(): AccountResult<Unit> {
+        val result = runCatching { send("POST", "api/logout.php", null) }.fold(
+            onSuccess = { response ->
+                if (response.optBoolean("success", false)) AccountResult.Success(Unit)
+                else AccountResult.Failure(response.optString("message", "Logout failed."))
+            },
+            onFailure = { AccountResult.Success(Unit) }
+        )
+        sessionStore.clear()
+        return result
+    }
+
+    suspend fun profile(): AccountResult<UserProfile> {
+        val response = send("GET", "api/user-profile.php", null)
+        val data = response.optJSONObject("data")
+            ?: return AccountResult.Failure(response.optString("message", "Unable to load profile."))
+        return AccountResult.Success(parseUser(data))
+    }
+
+    suspend fun subscriptionStatus(): AccountResult<SubscriptionStatusData> {
+        val response = send("GET", "api/subscription-status.php", null)
+        val data = response.optJSONObject("data")
+            ?: return AccountResult.Failure(response.optString("message", "Unable to load subscription status."))
+        val subscriptionJson = data.optJSONObject("subscription")
+        val subscription = if (subscriptionJson == null) null else SubscriptionInfo(
+            id = subscriptionJson.optInt("id"),
+            plan_name = subscriptionJson.optString("plan_name"),
+            start_date = subscriptionJson.optString("start_date"),
+            expiry_date = subscriptionJson.optString("expiry_date"),
+            status = subscriptionJson.optString("status")
+        )
+        return AccountResult.Success(SubscriptionStatusData(data.optString("status"), subscription))
+    }
+
+    suspend fun availablePlans(): AccountResult<List<PlanData>> {
+        val response = send("GET", "api/available-plans.php", null)
+        val data = response.optJSONObject("data")
+            ?: return AccountResult.Failure(response.optString("message", "Unable to load subscription plans."))
+        val array = data.optJSONArray("plans") ?: JSONArray()
+        val plans = (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            PlanData(
+                id = item.optInt("id"),
+                plan_name = item.optString("plan_name"),
+                duration = item.optInt("duration"),
+                price = item.optString("price"),
+                description = item.optString("description", "").ifBlank { null },
+                is_active = item.optBoolean("is_active", true)
+            )
+        }
+        return AccountResult.Success(plans)
+    }
+
+    suspend fun createPayment(planId: Int): AccountResult<CreatePaymentData> {
+        val response = send("POST", "api/create-payment.php", JSONObject().put("plan_id", planId))
+        val data = response.optJSONObject("data")
+            ?: return AccountResult.Failure(response.optString("message", "Unable to create payment."))
+        return AccountResult.Success(CreatePaymentData(
+            order_reference = data.optString("order_reference"),
+            amount = data.optString("amount"),
+            payment_method = data.optString("payment_method"),
+            payment_status = data.optString("payment_status"),
+            mock = data.optBoolean("mock", false),
+            action_url = data.optString("action_url", "").ifBlank { null },
+            action_method = data.optString("action_method", "").ifBlank { null }
+        ))
+    }
+
+    suspend fun verifyPayment(orderReference: String): AccountResult<PaymentStatusData> {
+        val response = send("POST", "api/verify-payment.php", JSONObject().put("order_reference", orderReference))
+        val data = response.optJSONObject("data")
+            ?: return AccountResult.Failure(response.optString("message", "Unable to verify payment."))
+        return AccountResult.Success(PaymentStatusData(
+            payment_status = data.optString("payment_status"),
+            subscription_status = data.optString("subscription_status", "").ifBlank { null }
+        ))
+    }
+
+    private fun parseAuth(response: JSONObject): AccountResult<AuthData> {
+        if (!response.optBoolean("success", false)) {
+            return AccountResult.Failure(response.optString("message", "Request failed."))
+        }
+        val data = response.optJSONObject("data")
+            ?: return AccountResult.Failure("Invalid server response.")
+        val token = data.optString("token")
+        val userJson = data.optJSONObject("user")
+            ?: return AccountResult.Failure("Invalid user response.")
+        if (token.isBlank()) return AccountResult.Failure("Server did not return an authentication token.")
+        sessionStore.saveToken(token)
+        return AccountResult.Success(AuthData(token, parseUser(userJson)))
+    }
+
+    private fun parseUser(json: JSONObject): UserProfile = UserProfile(
+        id = json.optInt("id"),
+        full_name = json.optString("full_name"),
+        phone_number = json.optString("phone_number"),
+        account_status = json.optString("account_status")
+    )
+
+    private suspend fun send(method: String, path: String, body: JSONObject?): JSONObject = withContext(Dispatchers.IO) {
+        val normalizedBase = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+        val connection = URL(normalizedBase + path).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 20_000
+            connection.setRequestProperty("Accept", "application/json")
+            sessionStore.readToken()?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }?.ifBlank { "{}" } ?: "{}"
+            try {
+                JSONObject(text)
+            } catch (_: Exception) {
+                JSONObject().apply {
+                    put("success", false)
+                    put("message", "The server returned invalid JSON (HTTP $code).")
+                }
+            }
+        } catch (_: java.net.UnknownHostException) {
+            JSONObject().apply {
+                put("success", false)
+                put("message", "Cannot reach the server. Check the API URL and network connection.")
+            }
+        } catch (_: java.net.SocketTimeoutException) {
+            JSONObject().apply {
+                put("success", false)
+                put("message", "The server did not respond in time.")
+            }
+        } catch (error: Exception) {
+            JSONObject().apply {
+                put("success", false)
+                put("message", error.localizedMessage ?: "Unexpected request failure.")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun validateRegistration(request: RegisterRequest): String? {
+        if (request.full_name.trim().isEmpty()) return "Full name is required."
+        if (request.phone_number.trim().isEmpty()) return "Phone number is required."
+        if (!Regex("^\\+?[0-9]{9,15}$").matches(request.phone_number.trim())) {
+            return "Enter a valid phone number."
+        }
+        if (request.password.length < 8) return "Password must contain at least 8 characters."
+        if (request.password != request.confirm_password) return "Passwords do not match."
+        if (!request.accepted_terms) return "You must accept the Terms and Conditions."
+        return null
+    }
+}

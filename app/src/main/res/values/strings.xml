@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">Telebirr Transactions</string>
+    <string name="app_subtitle">Incoming transaction ledger</string>
+
+    <!-- Permission Screen -->
+    <string name="permission_badge">ON-DEVICE SMS READER</string>
+    <string name="permission_title">Track Incoming Telebirr Transactions</string>
+    <string name="permission_description">Allow SMS access to find incoming transaction notices from sender 127. Only parsed sender names, amounts, and dates are shown during this app session.</string>
+    <string name="permission_feature_sync_title">Automatic Live Sync</string>
+    <string name="permission_feature_sync_desc">Fetches your latest messages immediately and updates when new texts arrive.</string>
+    <string name="permission_feature_table_title">Transaction Ledger</string>
+    <string name="permission_feature_table_desc">Review extracted sender names, ETB amounts, and transaction dates.</string>
+    <string name="permission_feature_private_title">100% Local &amp; Private</string>
+    <string name="permission_feature_private_desc">Your messages stay strictly on this device and are never uploaded.</string>
+    <string name="permission_grant_button">Allow SMS Permission</string>
+    <string name="permission_settings_button">Open App Settings</string>
+    <string name="permission_denied_note">SMS access was denied. Grant permission to load messages from your device inbox.</string>
+    <string name="permission_permanently_denied_note">SMS permission is disabled in system settings. Enable it under Permissions → SMS to load messages.</string>
+
+    <!-- Top Bar & Controls -->
+    <string name="auto_sync_active">Live Sync</string>
+    <string name="last_synced_format">Synced %1$s</string>
+    <string name="refresh_cd">Refresh SMS messages</string>
+    <string name="wrap_text_cd">Toggle full message text wrapping</string>
+    <string name="limit_label">Latest %1$s</string>
+    <string name="limit_all">All</string>
+    <string name="search_placeholder">Search sender name…</string>
+    <string name="clear_search_cd">Clear search query</string>
+
+    <!-- Filters -->
+    <string name="filter_all">All</string>
+    <string name="filter_inbox">Inbox</string>
+    <string name="filter_sent">Sent</string>
+    <string name="filter_unread">Unread</string>
+
+    <!-- Stats -->
+    <string name="stat_transactions">Transactions</string>
+    <string name="stat_today_transactions">Today</string>
+    <string name="stat_new_transactions">New</string>
+    <string name="stat_inbox">Inbox</string>
+    <string name="stat_sent">Sent</string>
+    <string name="stat_unread">Unread</string>
+
+    <!-- Table Headers -->
+    <string name="col_index">S.N</string>
+    <string name="col_sender">SENDER NAME</string>
+    <string name="col_amount">AMOUNT (ETB)</string>
+    <string name="col_date">DATE</string>
+    <string name="col_time">TRANSACTION TIME</string>
+    <string name="col_status">STATUS</string>
+    <string name="transaction_status_new">NEW</string>
+    <string name="transaction_status_old">OLD</string>
+    <string name="reset_new_counter">Reset Counter</string>
+    <string name="reset_new_dialog_title">Reset New Transactions?</string>
+    <string name="reset_new_dialog_message">Are you sure you want to reset the new transaction counter? All currently NEW transactions will be marked as OLD. Your transactions will not be deleted.</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm_reset">Confirm Reset</string>
+
+    <!-- Message Types & Status -->
+    <string name="type_inbox">INBOX</string>
+    <string name="type_sent">SENT</string>
+    <string name="type_draft">DRAFT</string>
+    <string name="type_outbox">OUTBOX</string>
+    <string name="type_other">OTHER</string>
+    <string name="status_read">Read</string>
+    <string name="status_unread">Unread</string>
+    <string name="unknown_sender">Unknown</string>
+
+    <!-- Empty & Error States -->
+    <string name="loading_messages">Fetching latest SMS messages…</string>
+    <string name="empty_transactions_title">No Incoming Transactions Found</string>
+    <string name="empty_transactions_desc">Incoming Telebirr transaction messages from sender 127 will appear here when received.</string>
+    <string name="empty_filter_title">No Matching Transactions</string>
+    <string name="empty_filter_desc">Try clearing the sender-name search.</string>
+    <string name="error_title">Could Not Read Messages</string>
+    <string name="retry_button">Retry</string>
+
+    <!-- Detail Bottom Sheet -->
+    <string name="detail_title">Message Details</string>
+    <string name="detail_sender">Sender / Number</string>
+    <string name="detail_type">Direction</string>
+    <string name="detail_status">Status</string>
+    <string name="detail_received_at">Timestamp</string>
+    <string name="detail_thread_id">Thread ID</string>
+    <string name="detail_body_label">Message Content</string>
+    <string name="copy_message">Copy Message</string>
+    <string name="copy_sender">Copy Sender</string>
+    <string name="copy_code_format">Copy Code %1$s</string>
+    <string name="copied_snackbar">Copied to clipboard</string>
+    <string name="close_cd">Close message details</string>
+</resources>
