@@ -14,6 +14,15 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 }
 
 ob_start(static function (string $html): string {
+    if (str_contains($html, '<aside class="sidebar">') && !str_contains($html, 'href="change-password.php"')) {
+        $html = preg_replace(
+            '~(</aside>)~',
+            '<a href="change-password.php">Change Password</a>$1',
+            $html,
+            1
+        ) ?? $html;
+    }
+
     if (!preg_match('~<link rel="stylesheet" href="([^"]*admin\.css)"~', $html, $match)) {
         return $html;
     }

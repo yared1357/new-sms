@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+const initializeAdminUi = () => {
     const sidebar = document.querySelector('.sidebar');
     const main = document.querySelector('.main');
 
@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
         logoutLink.href = 'logout.php';
         logoutLink.className = 'admin-logout';
         logoutLink.textContent = 'Logout';
+
         sidebar.append(logoutLink);
 
         const setMenuOpen = (open) => {
@@ -63,4 +64,46 @@ document.addEventListener('DOMContentLoaded', () => {
             button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
         });
     });
-});
+
+    document.querySelectorAll('[data-table-search]').forEach((input) => {
+        const table = document.querySelector(input.dataset.tableSearch);
+        const body = table?.tBodies[0];
+        const rows = body ? Array.from(body.rows).filter((row) => !row.hasAttribute('data-search-empty')) : [];
+        const emptyRow = body?.querySelector('[data-search-empty]');
+        const count = input.parentElement.querySelector('[data-search-count]');
+
+        if (!body) return;
+
+        const filterRows = () => {
+            const query = input.value.trim().toLowerCase();
+            let visibleCount = 0;
+
+            rows.forEach((row) => {
+                const matches = row.textContent.toLowerCase().includes(query);
+                row.hidden = !matches;
+                if (matches) {
+                    visibleCount += 1;
+                    row.cells[0].textContent = String(visibleCount);
+                }
+            });
+
+            if (emptyRow) emptyRow.hidden = visibleCount > 0;
+            if (count) count.textContent = `Showing ${visibleCount} of ${rows.length} subscriptions`;
+        };
+
+        input.addEventListener('input', filterRows);
+        filterRows();
+    });
+
+    document.querySelectorAll('button[data-confirm]').forEach((button) => {
+        button.addEventListener('click', (event) => {
+            if (!window.confirm(button.dataset.confirm)) event.preventDefault();
+        });
+    });
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeAdminUi, { once: true });
+} else {
+    initializeAdminUi();
+}
