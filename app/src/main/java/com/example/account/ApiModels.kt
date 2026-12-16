@@ -30,6 +30,11 @@ data class AuthData(
     val user: UserProfile
 )
 
+sealed interface LoginResult {
+    data class Authenticated(val auth: AuthData) : LoginResult
+    data object PasswordChangeRequired : LoginResult
+}
+
 data class UserProfile(
     val id: Int,
     val full_name: String,

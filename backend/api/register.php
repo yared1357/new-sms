@@ -16,7 +16,7 @@ $password = (string) ($input['password'] ?? '');
 $confirm = (string) ($input['confirm_password'] ?? '');
 
 if (!preg_match('/^\+?[0-9]{9,15}$/', $phone)) api_error('Enter a valid phone number', 422, 'VALIDATION_ERROR');
-if (strlen($password) < 8) api_error('Password must contain at least 8 characters', 422, 'VALIDATION_ERROR');
+if (strlen($password) < 4) api_error('Password must contain at least 4 characters', 422, 'VALIDATION_ERROR');
 if ($password !== $confirm) api_error('Passwords do not match', 422, 'VALIDATION_ERROR');
 if (($input['accepted_terms'] ?? false) !== true) api_error('You must accept the Terms and Conditions', 422, 'VALIDATION_ERROR');
 

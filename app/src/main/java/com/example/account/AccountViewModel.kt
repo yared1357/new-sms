@@ -15,6 +15,7 @@ sealed interface AccountScreen {
     data object Welcome : AccountScreen
     data object Login : AccountScreen
     data object Register : AccountScreen
+    data object ChangePassword : AccountScreen
     data object Plans : AccountScreen
     data object Expired : AccountScreen
     data object Suspended : AccountScreen
@@ -28,6 +29,8 @@ data class AccountUiState(
     val profile: UserProfile? = null,
     val plans: List<PlanData> = emptyList(),
     val pendingPayment: CreatePaymentData? = null,
+    val resetPhoneNumber: String? = null,
+    val temporaryPassword: String? = null,
     val isLoading: Boolean = false
 )
 
@@ -37,7 +40,7 @@ class AccountViewModel(private val repository: AccountRepository) : ViewModel() 
 
     init {
         if (repository.savedToken().isNullOrBlank()) {
-            _uiState.update { it.copy(screen = AccountScreen.Welcome) }
+            _uiState.update { it.copy(screen = AccountScreen.Register) }
         } else {
             refreshSession()
         }
@@ -89,7 +92,55 @@ class AccountViewModel(private val repository: AccountRepository) : ViewModel() 
             _uiState.update { it.copy(isLoading = true, message = null) }
             when (val result = repository.login(LoginRequest(phoneNumber, password))) {
                 is AccountResult.Success -> {
-                    _uiState.update { it.copy(isLoading = false, profile = result.value.user) }
+                    when (val login = result.value) {
+                        is LoginResult.Authenticated -> {
+                            _uiState.update { it.copy(isLoading = false, profile = login.auth.user) }
+                            refreshSession()
+                        }
+                        LoginResult.PasswordChangeRequired -> _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                screen = AccountScreen.ChangePassword,
+                                resetPhoneNumber = phoneNumber.trim(),
+                                temporaryPassword = password,
+                                message = null
+                            )
+                        }
+                    }
+                }
+                is AccountResult.Failure -> _uiState.update {
+                    it.copy(isLoading = false, message = result.message)
+                }
+            }
+        }
+    }
+
+    fun changeTemporaryPassword(newPassword: String, confirmPassword: String) {
+        val current = _uiState.value
+        val phone = current.resetPhoneNumber
+        val temporaryPassword = current.temporaryPassword
+        if (phone.isNullOrBlank() || temporaryPassword.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(
+                    screen = AccountScreen.Login,
+                    message = "Your reset session expired. Sign in again with your temporary password."
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, message = null) }
+            when (val result = repository.resetPassword(phone, temporaryPassword, newPassword, confirmPassword)) {
+                is AccountResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            profile = result.value.user,
+                            resetPhoneNumber = null,
+                            temporaryPassword = null
+                        )
+                    }
                     refreshSession()
                 }
                 is AccountResult.Failure -> _uiState.update {
@@ -168,7 +219,7 @@ class AccountViewModel(private val repository: AccountRepository) : ViewModel() 
     fun logout() {
         viewModelScope.launch {
             repository.logout()
-            _uiState.value = AccountUiState(screen = AccountScreen.Login)
+            _uiState.value = AccountUiState(screen = AccountScreen.Register)
         }
     }
 

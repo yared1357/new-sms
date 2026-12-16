@@ -33,7 +33,7 @@ class AccountRepository(
         return parseAuth(send("POST", "api/register.php", body))
     }
 
-    suspend fun login(request: LoginRequest): AccountResult<AuthData> {
+    suspend fun login(request: LoginRequest): AccountResult<LoginResult> {
         if (request.phone_number.trim().isEmpty() || request.password.isEmpty()) {
             return AccountResult.Failure("Phone number and password are required.")
         }
@@ -41,7 +41,35 @@ class AccountRepository(
             put("phone_number", request.phone_number.trim())
             put("password", request.password)
         }
-        return parseAuth(send("POST", "api/login.php", body))
+        val response = send("POST", "api/login.php", body)
+        if (response.optBoolean("success", false) &&
+            response.optJSONObject("data")?.optBoolean("password_change_required", false) == true
+        ) {
+            return AccountResult.Success(LoginResult.PasswordChangeRequired)
+        }
+
+        return when (val auth = parseAuth(response)) {
+            is AccountResult.Success -> AccountResult.Success(LoginResult.Authenticated(auth.value))
+            is AccountResult.Failure -> auth
+        }
+    }
+
+    suspend fun resetPassword(
+        phoneNumber: String,
+        temporaryPassword: String,
+        newPassword: String,
+        confirmPassword: String
+    ): AccountResult<AuthData> {
+        if (newPassword.length < 4) return AccountResult.Failure("Password must contain at least 4 characters.")
+        if (newPassword != confirmPassword) return AccountResult.Failure("Passwords do not match.")
+
+        val body = JSONObject().apply {
+            put("phone_number", phoneNumber.trim())
+            put("temporary_password", temporaryPassword)
+            put("new_password", newPassword)
+            put("confirm_password", confirmPassword)
+        }
+        return parseAuth(send("POST", "api/reset-password.php", body))
     }
 
     suspend fun logout(): AccountResult<Unit> {
@@ -194,7 +222,7 @@ class AccountRepository(
         if (!Regex("^\\+?[0-9]{9,15}$").matches(request.phone_number.trim())) {
             return "Enter a valid phone number."
         }
-        if (request.password.length < 8) return "Password must contain at least 8 characters."
+        if (request.password.length < 4) return "Password must contain at least 4 characters."
         if (request.password != request.confirm_password) return "Passwords do not match."
         if (!request.accepted_terms) return "You must accept the Terms and Conditions."
         return null

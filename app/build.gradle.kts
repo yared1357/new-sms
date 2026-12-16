@@ -24,7 +24,7 @@ android {
         buildConfigField(
             "String",
             "API_BASE_URL",
-            "\"http://10.205.111.163/sms/backend/\""
+            "\"http://10.96.216.163/sms/backend/\""
         )
     }
 
