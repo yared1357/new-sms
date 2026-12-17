@@ -31,22 +31,6 @@ data class SmsMessage(
     val serviceCenter: String? = null
 )
 
-enum class SortColumn {
-    INDEX,
-    SENDER,
-    AMOUNT,
-    DATE,
-    TIME,
-    STATUS
-}
-
-enum class SortDirection {
-    ASC,
-    DESC;
-
-    fun toggled(): SortDirection = if (this == DESC) ASC else DESC
-}
-
 data class TelebirrTransaction(
     val smsId: Long,
     val senderName: String,

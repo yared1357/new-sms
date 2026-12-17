@@ -46,7 +46,14 @@ import com.example.ui.components.SmsTableSection
 
 @Composable
 fun SmsReaderApp(
-    viewModel: SmsViewModel = viewModel(factory = SmsViewModel.provideFactory(LocalContext.current))
+    minimumTransactionTimeMillis: Long? = null,
+    viewModel: SmsViewModel = viewModel(
+        key = "sms-reader-${minimumTransactionTimeMillis ?: "all"}",
+        factory = SmsViewModel.provideFactory(
+            context = LocalContext.current,
+            minimumTransactionTimeMillis = minimumTransactionTimeMillis
+        )
+    )
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -168,10 +175,7 @@ fun SmsReaderApp(
                 SmsTableSection(
                     contentState = uiState.contentState,
                     isRefreshing = uiState.isRefreshing,
-                    sortColumn = uiState.sortColumn,
-                    sortDirection = uiState.sortDirection,
                     onRefresh = { viewModel.refreshMessages(showLoadingSpinner = false) },
-                    onSortColumnClicked = viewModel::onSortColumnClicked,
                     modifier = Modifier.weight(1f)
                 )
             }

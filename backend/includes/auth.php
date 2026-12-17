@@ -33,7 +33,7 @@ function authenticated_user(): array {
     if (!$token) api_error('Authentication required', 401, 'UNAUTHORIZED');
 
     $statement = database()->prepare(
-        'SELECT u.* FROM auth_tokens t
+        'SELECT u.*, UNIX_TIMESTAMP(u.created_at) * 1000 AS created_at_millis FROM auth_tokens t
          JOIN users u ON u.id = t.user_id
          WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > NOW()
          LIMIT 1'
@@ -53,5 +53,6 @@ function public_user(array $user): array {
         'full_name' => $user['full_name'],
         'phone_number' => $user['phone_number'],
         'account_status' => $user['account_status'],
+        'created_at_millis' => (int) ($user['created_at_millis'] ?? 0),
     ];
 }

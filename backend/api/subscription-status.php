@@ -22,7 +22,14 @@ $statement->execute([(int) $user['id']]);
 $subscription = $statement->fetch();
 
 if (!$subscription) {
-    json_response(['success' => true, 'data' => ['status' => 'none', 'subscription' => null]]);
+    json_response([
+        'success' => true,
+        'data' => [
+            'status' => 'none',
+            'subscription' => null,
+            'created_at_millis' => (int) $user['created_at_millis'],
+        ],
+    ]);
 }
 
 if ($subscription['status'] === 'active' && $subscription['expiry_date'] <= date('Y-m-d H:i:s')) {
@@ -35,6 +42,7 @@ json_response([
     'success' => true,
     'data' => [
         'status' => $subscription['status'],
+        'created_at_millis' => (int) $user['created_at_millis'],
         'subscription' => [
             'id' => (int) $subscription['id'],
             'plan_name' => $subscription['plan_name'],

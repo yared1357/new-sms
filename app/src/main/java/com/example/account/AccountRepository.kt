@@ -103,7 +103,13 @@ class AccountRepository(
             expiry_date = subscriptionJson.optString("expiry_date"),
             status = subscriptionJson.optString("status")
         )
-        return AccountResult.Success(SubscriptionStatusData(data.optString("status"), subscription))
+        return AccountResult.Success(
+            SubscriptionStatusData(
+                status = data.optString("status"),
+                subscription = subscription,
+                created_at_millis = data.optLong("created_at_millis")
+            )
+        )
     }
 
     suspend fun availablePlans(): AccountResult<List<PlanData>> {
@@ -168,7 +174,8 @@ class AccountRepository(
         id = json.optInt("id"),
         full_name = json.optString("full_name"),
         phone_number = json.optString("phone_number"),
-        account_status = json.optString("account_status")
+        account_status = json.optString("account_status"),
+        created_at_millis = json.optLong("created_at_millis")
     )
 
     private suspend fun send(method: String, path: String, body: JSONObject?): JSONObject = withContext(Dispatchers.IO) {

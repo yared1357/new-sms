@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -11,8 +12,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.SmsRepository
-import com.example.data.SortColumn
-import com.example.data.SortDirection
 import com.example.data.TelebirrTransaction
 import com.example.ui.SmsContentState
 import com.example.ui.SmsReaderApp
@@ -85,6 +84,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("sms_table_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("header_status").assertHasNoClickAction()
         composeTestRule.onNodeWithText("Today").assertExists()
         composeTestRule.onNodeWithText("New").assertExists()
         composeTestRule.onNodeWithText("Abebe Kebede").assertIsDisplayed()
@@ -151,10 +151,7 @@ class ExampleRobolectricTest {
                         lastSyncedMillis = 1_765_000_000_000L
                     ),
                     isRefreshing = false,
-                    sortColumn = SortColumn.DATE,
-                    sortDirection = SortDirection.DESC,
-                    onRefresh = {},
-                    onSortColumnClicked = {}
+                    onRefresh = {}
                 )
             }
         }

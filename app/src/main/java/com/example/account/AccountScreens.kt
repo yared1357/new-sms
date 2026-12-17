@@ -28,10 +28,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,10 +94,10 @@ fun AccountGate(viewModel: AccountViewModel) {
         AccountScreen.Login -> SmsTableTheme(darkTheme = false) { LoginScreen(viewModel, state) }
         AccountScreen.Register -> SmsTableTheme(darkTheme = false) { RegisterScreen(viewModel, state) }
         AccountScreen.ChangePassword -> SmsTableTheme(darkTheme = false) { TemporaryPasswordScreen(viewModel, state) }
-        AccountScreen.Plans, AccountScreen.Expired -> PlansScreen(viewModel, state, state.screen == AccountScreen.Expired, requestLogout)
+        AccountScreen.Plans, AccountScreen.Expired -> PlansScreen(viewModel, state, state.screen == AccountScreen.Expired)
         AccountScreen.Suspended -> SmsTableTheme(darkTheme = false) { SuspendedScreen(state.message, requestLogout) }
         AccountScreen.Profile -> ProfileScreen(viewModel, state, requestLogout)
-        AccountScreen.Authorized -> AuthorizedScreen(viewModel, requestLogout)
+        AccountScreen.Authorized -> AuthorizedScreen(viewModel, state.accountCreatedAtMillis)
     }
 
     if (showLogoutConfirmation) {
@@ -465,14 +467,14 @@ private fun AuthScreenFrame(
 }
 
 @Composable
-private fun PlansScreen(viewModel: AccountViewModel, state: AccountUiState, expired: Boolean, onLogoutRequested: () -> Unit) {
+private fun PlansScreen(viewModel: AccountViewModel, state: AccountUiState, expired: Boolean) {
     if (expired) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Subscription Expired") },
             text = { Text(state.message ?: "Renew your subscription to access the SMS dashboard.") },
             confirmButton = { TextButton(onClick = viewModel::loadPlans) { Text("View Plans") } },
-            dismissButton = { TextButton(onClick = onLogoutRequested) { Text("Logout") } }
+            dismissButton = {}
         )
     }
 
@@ -510,7 +512,6 @@ private fun PlansScreen(viewModel: AccountViewModel, state: AccountUiState, expi
             }
         }
         if (!state.message.isNullOrBlank()) Text(state.message, color = if (state.message.contains("mock", true)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-        TextButton(onClick = onLogoutRequested) { Text("Logout") }
     }
 }
 
@@ -691,16 +692,31 @@ private fun ProfileInfoItem(label: String, value: String) {
 }
 
 @Composable
-private fun AuthorizedScreen(viewModel: AccountViewModel, onLogoutRequested: () -> Unit) {
+private fun AuthorizedScreen(viewModel: AccountViewModel, accountCreatedAtMillis: Long?) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.End
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = viewModel::showProfile) { Text("Profile") }
-            TextButton(onClick = onLogoutRequested) { Text("Logout") }
+            Button(
+                onClick = viewModel::showProfile,
+                modifier = Modifier.height(48.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AccountCircle,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+                Text("Profile", style = MaterialTheme.typography.labelLarge)
+            }
         }
-        SmsReaderApp()
+        SmsReaderApp(minimumTransactionTimeMillis = accountCreatedAtMillis)
     }
 }
 

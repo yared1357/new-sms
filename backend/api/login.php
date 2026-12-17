@@ -15,7 +15,7 @@ $phone = require_string($input, 'phone_number', 20);
 $password = (string) ($input['password'] ?? '');
 if ($password === '') api_error('Password is required', 422, 'VALIDATION_ERROR');
 
-$statement = database()->prepare('SELECT * FROM users WHERE phone_number = ? LIMIT 1');
+$statement = database()->prepare('SELECT *, UNIX_TIMESTAMP(created_at) * 1000 AS created_at_millis FROM users WHERE phone_number = ? LIMIT 1');
 $statement->execute([$phone]);
 $user = $statement->fetch();
 

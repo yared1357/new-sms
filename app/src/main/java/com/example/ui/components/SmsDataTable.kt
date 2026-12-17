@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FilterListOff
 import androidx.compose.material.icons.rounded.Inbox
@@ -54,8 +52,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.SmsType
 import com.example.data.TelebirrTransaction
-import com.example.data.SortColumn
-import com.example.data.SortDirection
 import com.example.ui.SmsContentState
 import com.example.ui.theme.LocalLedgerColors
 import java.math.BigDecimal
@@ -76,10 +72,7 @@ private val COL_STATUS_WIDTH = 90.dp
 fun SmsTableSection(
     contentState: SmsContentState,
     isRefreshing: Boolean,
-    sortColumn: SortColumn,
-    sortDirection: SortDirection,
     onRefresh: () -> Unit,
-    onSortColumnClicked: (SortColumn) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -124,10 +117,7 @@ fun SmsTableSection(
                         )
                     } else {
                         StructuredSmsTable(
-                            transactions = contentState.filteredTransactions,
-                            sortColumn = sortColumn,
-                            sortDirection = sortDirection,
-                            onSortColumnClicked = onSortColumnClicked
+                            transactions = contentState.filteredTransactions
                         )
                     }
                 }
@@ -138,10 +128,7 @@ fun SmsTableSection(
 
 @Composable
 private fun StructuredSmsTable(
-    transactions: List<TelebirrTransaction>,
-    sortColumn: SortColumn,
-    sortDirection: SortDirection,
-    onSortColumnClicked: (SortColumn) -> Unit
+    transactions: List<TelebirrTransaction>
 ) {
     val horizontalScrollState = rememberScrollState()
 
@@ -152,10 +139,7 @@ private fun StructuredSmsTable(
             // Sticky Header Row
             SmsTableHeaderRow(
                 useExpandedLayout = useExpandedLayout,
-                horizontalScrollState = horizontalScrollState,
-                sortColumn = sortColumn,
-                sortDirection = sortDirection,
-                onSortColumnClicked = onSortColumnClicked
+                horizontalScrollState = horizontalScrollState
             )
 
             HorizontalDivider(
@@ -193,10 +177,7 @@ private fun StructuredSmsTable(
 @Composable
 private fun SmsTableHeaderRow(
     useExpandedLayout: Boolean,
-    horizontalScrollState: ScrollState,
-    sortColumn: SortColumn,
-    sortDirection: SortDirection,
-    onSortColumnClicked: (SortColumn) -> Unit
+    horizontalScrollState: ScrollState
 ) {
     val headerBg = LocalLedgerColors.current.tableHeaderBackground
     val dividerColor = MaterialTheme.colorScheme.outlineVariant
@@ -218,68 +199,45 @@ private fun SmsTableHeaderRow(
         modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SortableHeaderCell(
+        HeaderCell(
             label = stringResource(R.string.col_index),
-            column = SortColumn.INDEX,
-            activeSortColumn = sortColumn,
-            sortDirection = sortDirection,
-            onClick = { onSortColumnClicked(SortColumn.INDEX) },
             modifier = Modifier
                 .width(COL_INDEX_WIDTH)
                 .testTag("header_index")
         )
         CellVerticalDivider(dividerColor)
 
-        SortableHeaderCell(
+        HeaderCell(
             label = stringResource(R.string.col_sender),
-            column = SortColumn.SENDER,
-            activeSortColumn = sortColumn,
-            sortDirection = sortDirection,
-            onClick = { onSortColumnClicked(SortColumn.SENDER) },
             modifier = (if (useExpandedLayout) Modifier.weight(0.24f) else Modifier.width(COL_SENDER_WIDTH))
                 .testTag("header_sender")
         )
         CellVerticalDivider(dividerColor)
 
-        SortableHeaderCell(
+        HeaderCell(
             label = stringResource(R.string.col_amount),
-            column = SortColumn.AMOUNT,
-            activeSortColumn = sortColumn,
-            sortDirection = sortDirection,
-            onClick = { onSortColumnClicked(SortColumn.AMOUNT) },
             modifier = (if (useExpandedLayout) Modifier.weight(0.34f) else Modifier.width(COL_AMOUNT_WIDTH))
                 .testTag("header_amount")
         )
         CellVerticalDivider(dividerColor)
 
-        SortableHeaderCell(
+        HeaderCell(
             label = stringResource(R.string.col_date),
-            column = SortColumn.DATE,
-            activeSortColumn = sortColumn,
-            sortDirection = sortDirection,
-            onClick = { onSortColumnClicked(SortColumn.DATE) },
+            showNewestFirst = true,
             modifier = (if (useExpandedLayout) Modifier.weight(0.28f) else Modifier.width(COL_DATE_WIDTH))
                 .testTag("header_date")
         )
         CellVerticalDivider(dividerColor)
 
-        SortableHeaderCell(
+        HeaderCell(
             label = stringResource(R.string.col_time),
-            column = SortColumn.TIME,
-            activeSortColumn = sortColumn,
-            sortDirection = sortDirection,
-            onClick = { onSortColumnClicked(SortColumn.TIME) },
             modifier = (if (useExpandedLayout) Modifier.weight(0.20f) else Modifier.width(COL_TIME_WIDTH))
                 .testTag("header_time")
         )
         CellVerticalDivider(dividerColor)
 
-        SortableHeaderCell(
+        HeaderCell(
             label = stringResource(R.string.col_status),
-            column = SortColumn.STATUS,
-            activeSortColumn = sortColumn,
-            sortDirection = sortDirection,
-            onClick = { onSortColumnClicked(SortColumn.STATUS) },
             modifier = (if (useExpandedLayout) Modifier.weight(0.16f) else Modifier.width(COL_STATUS_WIDTH))
                 .testTag("header_status")
         )
@@ -287,19 +245,14 @@ private fun SmsTableHeaderRow(
 }
 
 @Composable
-private fun SortableHeaderCell(
+private fun HeaderCell(
     label: String,
-    column: SortColumn,
-    activeSortColumn: SortColumn,
-    sortDirection: SortDirection,
-    onClick: () -> Unit,
+    showNewestFirst: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val isActive = activeSortColumn == column
     Row(
         modifier = modifier
             .fillMaxHeight()
-            .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -309,7 +262,7 @@ private fun SortableHeaderCell(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.SemiBold
             ),
-            color = if (isActive) {
+            color = if (showNewestFirst) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -317,13 +270,9 @@ private fun SortableHeaderCell(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (isActive) {
+        if (showNewestFirst) {
             Icon(
-                imageVector = if (sortDirection == SortDirection.ASC) {
-                    Icons.Rounded.ArrowUpward
-                } else {
-                    Icons.Rounded.ArrowDownward
-                },
+                imageVector = Icons.Rounded.ArrowDownward,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(14.dp)

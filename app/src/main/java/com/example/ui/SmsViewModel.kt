@@ -7,8 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AndroidSmsRepository
 import com.example.data.TelebirrTransaction
 import com.example.data.SmsRepository
-import com.example.data.SortColumn
-import com.example.data.SortDirection
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -41,8 +39,6 @@ data class SmsUiState(
     val shouldShowRationale: Boolean = false,
     val searchQuery: String = "",
     val selectedLimit: Int? = null,
-    val sortColumn: SortColumn = SortColumn.DATE,
-    val sortDirection: SortDirection = SortDirection.DESC,
     val newTransactionsCount: Int = 0,
     val isRefreshing: Boolean = false,
     val autoSyncActive: Boolean = false,
@@ -53,7 +49,8 @@ data class SmsUiState(
 class SmsViewModel(
     private val repository: SmsRepository,
     private val clock: () -> Long = { System.currentTimeMillis() },
-    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val minimumTransactionTimeMillis: Long? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SmsUiState())
@@ -99,6 +96,8 @@ class SmsViewModel(
 
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
+            val previousTransactions =
+                (_uiState.value.contentState as? SmsContentState.Success)?.allTransactions.orEmpty()
             _uiState.update { state ->
                 state.copy(
                     isRefreshing = !showLoadingSpinner && state.contentState is SmsContentState.Success,
@@ -111,7 +110,9 @@ class SmsViewModel(
             }
 
             try {
-                val transactions = repository.fetchTransactions()
+                val transactions = repository.fetchTransactions().filter { transaction ->
+                    minimumTransactionTimeMillis?.let { transaction.timestampMillis >= it } ?: true
+                }
                 val isInitialLoad = baselineSmsIds == null
                 if (isInitialLoad) {
                     baselineSmsIds = transactions.mapTo(mutableSetOf()) { it.smsId }
@@ -120,8 +121,6 @@ class SmsViewModel(
                     observerSeenSmsIds.addAll(transactions.map { it.smsId })
                 }
 
-                val existingState = _uiState.value.contentState as? SmsContentState.Success
-                val previousTransactions = existingState?.allTransactions.orEmpty()
                 val previousById = previousTransactions.associateBy { it.smsId }
                 val newlyObservedIds = if (!isInitialLoad && fromObserver) {
                     transactions.asSequence()
@@ -132,25 +131,18 @@ class SmsViewModel(
                 } else {
                     emptySet()
                 }
-                val mergedById = linkedMapOf<Long, TelebirrTransaction>()
-                transactions.forEach { transaction ->
+                val currentTransactions = transactions.map { transaction ->
                     val previous = previousById[transaction.smsId]
-                    mergedById[transaction.smsId] = transaction.copy(
+                    transaction.copy(
                         isNew = transaction.smsId in newlyObservedIds || previous?.isNew == true
                     )
                 }
-                previousTransactions.forEach { transaction ->
-                    mergedById.putIfAbsent(transaction.smsId, transaction)
-                }
-                val mergedTransactions = mergedById.values.toList()
                 val current = _uiState.value
                 val filtered = withContext(defaultDispatcher) {
                     applyFilterAndSort(
-                        transactions = mergedTransactions,
+                        transactions = currentTransactions,
                         query = current.searchQuery,
-                        limit = current.selectedLimit,
-                        sortColumn = current.sortColumn,
-                        sortDirection = current.sortDirection
+                        limit = current.selectedLimit
                     )
                 }
                 val syncedAt = clock()
@@ -158,12 +150,12 @@ class SmsViewModel(
                 _uiState.update { state ->
                     state.copy(
                         isRefreshing = false,
-                        newTransactionsCount = state.newTransactionsCount + newlyObservedIds.size,
+                        newTransactionsCount = currentTransactions.count { it.isNew },
                         contentState = SmsContentState.Success(
-                            allTransactions = mergedTransactions,
+                            allTransactions = currentTransactions,
                             filteredTransactions = filtered,
-                            totalTransactions = mergedTransactions.size,
-                            todayTransactionsCount = countTransactionsToday(mergedTransactions, syncedAt),
+                            totalTransactions = currentTransactions.size,
+                            todayTransactionsCount = countTransactionsToday(currentTransactions, syncedAt),
                             lastSyncedMillis = syncedAt
                         )
                     )
@@ -197,21 +189,6 @@ class SmsViewModel(
         recomputeFilteredRows()
     }
 
-    fun onSortColumnClicked(column: SortColumn) {
-        _uiState.update { state ->
-            val nextDirection = if (state.sortColumn == column) {
-                state.sortDirection.toggled()
-            } else {
-                if (column == SortColumn.DATE) SortDirection.DESC else SortDirection.ASC
-            }
-            state.copy(
-                sortColumn = column,
-                sortDirection = nextDirection
-            )
-        }
-        recomputeFilteredRows()
-    }
-
     fun onLimitSelected(limit: Int?) {
         if (_uiState.value.selectedLimit == limit) return
         _uiState.update { it.copy(selectedLimit = limit) }
@@ -226,9 +203,7 @@ class SmsViewModel(
         val filtered = applyFilterAndSort(
             transactions = transactions,
             query = current.searchQuery,
-            limit = current.selectedLimit,
-            sortColumn = current.sortColumn,
-            sortDirection = current.sortDirection
+            limit = current.selectedLimit
         )
         _uiState.update { state ->
             state.copy(
@@ -269,9 +244,7 @@ class SmsViewModel(
                 applyFilterAndSort(
                     transactions = success.allTransactions,
                     query = currentState.searchQuery,
-                    limit = currentState.selectedLimit,
-                    sortColumn = currentState.sortColumn,
-                    sortDirection = currentState.sortDirection
+                    limit = currentState.selectedLimit
                 )
             }
             _uiState.update { state ->
@@ -325,41 +298,27 @@ class SmsViewModel(
         fun applyFilterAndSort(
             transactions: List<TelebirrTransaction>,
             query: String,
-            limit: Int?,
-            sortColumn: SortColumn,
-            sortDirection: SortDirection
+            limit: Int?
         ): List<TelebirrTransaction> {
             val trimmedQuery = query.trim().lowercase()
             val filtered = transactions.filter { transaction ->
                 trimmedQuery.isEmpty() || transaction.senderName.lowercase().contains(trimmedQuery)
             }
 
-            val comparator: Comparator<TelebirrTransaction> = when (sortColumn) {
-                SortColumn.INDEX -> compareBy { it.smsId }
-                SortColumn.SENDER -> compareBy<TelebirrTransaction> { it.senderName.lowercase() }
-                    .thenByDescending { it.timestampMillis }
-                SortColumn.AMOUNT -> compareBy<TelebirrTransaction> { it.amountMinorUnits }
-                    .thenByDescending { it.timestampMillis }
-                SortColumn.DATE -> compareBy { it.timestampMillis }
-                SortColumn.TIME -> compareBy { it.timestampMillis }
-                SortColumn.STATUS -> compareBy<TelebirrTransaction> { it.isNew }
-                    .thenByDescending { it.timestampMillis }
-            }
-
-            val sorted = if (sortDirection == SortDirection.ASC) {
-                filtered.sortedWith(comparator)
-            } else {
-                filtered.sortedWith(comparator.reversed())
-            }
+            val sorted = filtered.sortedByDescending { it.timestampMillis }
             return if (limit == null) sorted else sorted.take(limit)
         }
 
-        fun provideFactory(context: Context): ViewModelProvider.Factory =
+        fun provideFactory(
+            context: Context,
+            minimumTransactionTimeMillis: Long? = null
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return SmsViewModel(
-                        repository = AndroidSmsRepository(context.applicationContext.contentResolver)
+                        repository = AndroidSmsRepository(context.applicationContext.contentResolver),
+                        minimumTransactionTimeMillis = minimumTransactionTimeMillis
                     ) as T
                 }
             }

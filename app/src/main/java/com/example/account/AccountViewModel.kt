@@ -29,6 +29,7 @@ data class AccountUiState(
     val profile: UserProfile? = null,
     val plans: List<PlanData> = emptyList(),
     val pendingPayment: CreatePaymentData? = null,
+    val accountCreatedAtMillis: Long? = null,
     val resetPhoneNumber: String? = null,
     val temporaryPassword: String? = null,
     val isLoading: Boolean = false
@@ -227,13 +228,31 @@ class AccountViewModel(private val repository: AccountRepository) : ViewModel() 
         val status = statusData.status.lowercase()
         when (status) {
             "active" -> _uiState.update {
-                it.copy(isLoading = false, message = null, screen = AccountScreen.Authorized)
+                it.copy(
+                    isLoading = false,
+                    message = null,
+                    screen = AccountScreen.Authorized,
+                    accountCreatedAtMillis = statusData.created_at_millis.takeIf { createdAt -> createdAt > 0L }
+                        ?: it.profile?.created_at_millis?.takeIf { createdAt -> createdAt > 0L }
+                )
             }
             "suspended", "denied" -> _uiState.update {
-                it.copy(isLoading = false, message = "Your subscription is suspended.", screen = AccountScreen.Suspended)
+                it.copy(
+                    isLoading = false,
+                    message = "Your subscription is suspended.",
+                    screen = AccountScreen.Suspended,
+                    accountCreatedAtMillis = statusData.created_at_millis.takeIf { createdAt -> createdAt > 0L }
+                        ?: it.profile?.created_at_millis?.takeIf { createdAt -> createdAt > 0L }
+                )
             }
             else -> _uiState.update {
-                it.copy(isLoading = false, message = "Your subscription is expired or inactive.", screen = AccountScreen.Expired)
+                it.copy(
+                    isLoading = false,
+                    message = "Your subscription is expired or inactive.",
+                    screen = AccountScreen.Expired,
+                    accountCreatedAtMillis = statusData.created_at_millis.takeIf { createdAt -> createdAt > 0L }
+                        ?: it.profile?.created_at_millis?.takeIf { createdAt -> createdAt > 0L }
+                )
             }
         }
     }

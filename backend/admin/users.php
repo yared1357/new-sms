@@ -65,7 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($id && in_array($action, ['suspend', 'activate'], true)) {
         $status = $action === 'activate' ? 'active' : 'suspended';
-        $pdo->prepare('UPDATE users SET account_status = ? WHERE id = ?')->execute([$status, $id]);
+        $statement = $pdo->prepare('UPDATE users SET account_status = ? WHERE id = ?');
+        $statement->execute([$status, $id]);
         header('Location: users.php');
         exit;
     } else {
@@ -102,9 +103,19 @@ if (($_GET['message'] ?? '') === 'reset_generated' && !$resetCode) {
         .reset-code { padding: 7px 10px; border-radius: 6px; background: #fff; color: #1d4ed8; font: 700 20px/1.2 monospace; letter-spacing: 3px; }
         .reset-result-actions { display: flex; gap: 8px; margin-left: auto; }
         .reset-result-actions button { background: #1d4ed8; }
-        .user-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+        .user-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
         .user-actions button { padding: 7px 9px; }
+        .user-status-action { background: #b42318; }
+        .user-status-action.activate { background: #16834a; }
         .reset-password-button { background: #1d4ed8; }
+        .user-confirm { width: min(440px, calc(100% - 32px)); padding: 0; border: 0; border-radius: 12px; color: var(--text); box-shadow: 0 24px 64px #10182840; }
+        .user-confirm::backdrop { background: #10182880; backdrop-filter: blur(2px); }
+        .user-confirm-content { padding: 24px; }
+        .user-confirm-content h2 { margin: 0 0 8px; font-size: 20px; }
+        .user-confirm-content p { margin: 0; color: var(--muted); line-height: 1.5; }
+        .user-confirm-actions { display: flex; justify-content: center; gap: 10px; margin-top: 24px; }
+        .user-confirm-cancel { padding: 9px 13px; border: 1px solid var(--line); background: #fff; color: var(--text); }
+        .user-confirm-proceed.danger { background: #b42318; }
         @media (max-width: 650px) {
             .reset-result { align-items: flex-start; flex-direction: column; }
             .reset-result-actions { margin-left: 0; }
@@ -148,7 +159,7 @@ if (($_GET['message'] ?? '') === 'reset_generated' && !$resetCode) {
 
         <div class="table-wrap">
             <table>
-                <thead><tr><th>Name</th><th>Phone</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Name</th><th>Phone</th><th>Account Status</th><th>Created</th><th>Actions</th></tr></thead>
                 <tbody>
                     <?php foreach ($users as $user): ?>
                         <tr>
@@ -158,11 +169,19 @@ if (($_GET['message'] ?? '') === 'reset_generated' && !$resetCode) {
                             <td><?= htmlspecialchars($user['created_at']) ?></td>
                             <td>
                                 <div class="user-actions">
-                                    <form method="post">
+                                    <form method="post" data-user-confirm-form>
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>">
                                         <input type="hidden" name="id" value="<?= (int) $user['id'] ?>">
                                         <input type="hidden" name="action" value="<?= $user['account_status'] === 'active' ? 'suspend' : 'activate' ?>">
-                                        <button type="submit"><?= $user['account_status'] === 'active' ? 'Suspend' : 'Activate' ?></button>
+                                        <?php if ($user['account_status'] === 'active'): ?>
+                                            <button class="user-status-action" type="submit"
+                                                data-confirm-title="Suspend user?"
+                                                data-confirm-message="Are you sure you want to suspend <?= htmlspecialchars($user['full_name'], ENT_QUOTES) ?>? They will lose access to their account.">Suspend</button>
+                                        <?php else: ?>
+                                            <button class="user-status-action activate" type="submit"
+                                                data-confirm-title="Activate user?"
+                                                data-confirm-message="Are you sure you want to activate <?= htmlspecialchars($user['full_name'], ENT_QUOTES) ?>? They will regain access to their account.">Activate</button>
+                                        <?php endif; ?>
                                     </form>
                                     <?php if ($admin['role'] === 'super_admin' && $user['account_status'] === 'active'): ?>
                                         <form method="post" onsubmit="return confirm('Generate a new temporary password for this user? Any existing reset code will stop working.');">
@@ -171,6 +190,8 @@ if (($_GET['message'] ?? '') === 'reset_generated' && !$resetCode) {
                                             <input type="hidden" name="action" value="reset-password">
                                             <button class="reset-password-button" type="submit">Generate Reset Code</button>
                                         </form>
+                                    <?php else: ?>
+                                        <span aria-label="No password reset action available">—</span>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -180,6 +201,63 @@ if (($_GET['message'] ?? '') === 'reset_generated' && !$resetCode) {
             </table>
         </div>
     </main>
+    <dialog class="user-confirm" id="user-confirm" aria-labelledby="user-confirm-title" aria-describedby="user-confirm-message">
+        <div class="user-confirm-content">
+            <h2 id="user-confirm-title">Confirm action</h2>
+            <p id="user-confirm-message"></p>
+            <div class="user-confirm-actions">
+                <button class="user-confirm-cancel" type="button" data-user-confirm-cancel>Cancel</button>
+                <button class="user-confirm-proceed" type="button" data-user-confirm-proceed>Proceed</button>
+            </div>
+        </div>
+    </dialog>
+    <script>
+        (() => {
+            const dialog = document.getElementById('user-confirm');
+            const title = document.getElementById('user-confirm-title');
+            const message = document.getElementById('user-confirm-message');
+            const cancel = dialog.querySelector('[data-user-confirm-cancel]');
+            const proceed = dialog.querySelector('[data-user-confirm-proceed]');
+            let pendingForm = null;
+            let pendingButton = null;
+
+            document.querySelectorAll('form[data-user-confirm-form]').forEach((form) => {
+                form.addEventListener('submit', (event) => {
+                    if (form.dataset.confirmed === 'true') {
+                        delete form.dataset.confirmed;
+                        return;
+                    }
+
+                    const button = event.submitter;
+                    if (!button?.dataset.confirmTitle) return;
+                    event.preventDefault();
+                    pendingForm = form;
+                    pendingButton = button;
+                    title.textContent = button.dataset.confirmTitle;
+                    message.textContent = button.dataset.confirmMessage;
+                    proceed.classList.toggle('danger', form.querySelector('[name="action"]').value === 'suspend');
+                    dialog.showModal();
+                });
+            });
+
+            cancel.addEventListener('click', () => dialog.close());
+            dialog.addEventListener('close', () => {
+                pendingForm = null;
+                pendingButton = null;
+                proceed.classList.remove('danger');
+            });
+            proceed.addEventListener('click', () => {
+                if (!pendingForm || !pendingButton) return;
+                const form = pendingForm;
+                const button = pendingButton;
+                pendingForm = null;
+                pendingButton = null;
+                form.dataset.confirmed = 'true';
+                dialog.close();
+                form.requestSubmit(button);
+            });
+        })();
+    </script>
     <?php if ($resetCode): ?>
         <script>
             document.getElementById('copy-reset-code').addEventListener('click', async () => {

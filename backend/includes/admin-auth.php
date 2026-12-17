@@ -33,6 +33,14 @@ ob_start(static function (string $html): string {
     if ($scriptPath === null || $scriptPath === $stylesheetPath) {
         return $html;
     }
+    $html = preg_replace(
+        '~(<link rel="stylesheet" href=")([^"]*admin\.css)(")~',
+        '$1$2?v=' . filemtime(__DIR__ . '/../assets/css/admin.css') . '$3',
+        $html,
+        1
+    ) ?? $html;
+    $uiStylesheetPath .= '?v=' . filemtime(__DIR__ . '/../assets/css/admin-ui.css');
+    $scriptPath .= '?v=' . filemtime(__DIR__ . '/../assets/js/admin-ui.js');
 
     $html = str_replace(
         '</head>',

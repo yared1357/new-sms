@@ -39,12 +39,14 @@ data class UserProfile(
     val id: Int,
     val full_name: String,
     val phone_number: String,
-    val account_status: String
+    val account_status: String,
+    val created_at_millis: Long = 0L
 )
 
 data class SubscriptionStatusData(
     val status: String,
-    val subscription: SubscriptionInfo? = null
+    val subscription: SubscriptionInfo? = null,
+    val created_at_millis: Long = 0L
 )
 
 data class SubscriptionInfo(

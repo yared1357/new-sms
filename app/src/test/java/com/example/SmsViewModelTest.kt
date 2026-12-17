@@ -2,8 +2,6 @@ package com.example
 
 import com.example.data.SmsMessage
 import com.example.data.SmsType
-import com.example.data.SortColumn
-import com.example.data.SortDirection
 import com.example.data.TelebirrTransaction
 import com.example.data.TelebirrTransactionParser
 import com.example.ui.SmsContentState
@@ -42,12 +40,30 @@ class SmsViewModelTest {
     }
 
     @Test
-    fun `parses incoming transaction from sender 127`() {
+    fun `parses incoming transaction from sender 127 and uses sender name in message`() {
         val result = TelebirrTransactionParser.parse(sms())
 
         assertEquals("Yohanese Asmamaw", result?.senderName)
         assertEquals(1_000L, result?.amountMinorUnits)
         assertEquals(42L, result?.smsId)
+        assertEquals(sms().timestampMillis, result?.timestampMillis)
+    }
+
+    @Test
+    fun `uses received sms date instead of stale date written in transaction body`() {
+        val receivedAt = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 16, 11, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val oldBodyDate = sms().copy(
+            timestampMillis = receivedAt,
+            body = "You have received ETB 10.00 from Yohanese Asmamaw(2519****3034) on 16/10/2026 10:00:00."
+        )
+
+        assertEquals(
+            receivedAt,
+            TelebirrTransactionParser.parse(oldBodyDate)?.timestampMillis
+        )
     }
 
     @Test
@@ -100,6 +116,25 @@ class SmsViewModelTest {
         advanceTimeBy(500L)
         advanceUntilIdle()
         assertEquals(2, viewModel.uiState.value.newTransactionsCount)
+    }
+
+    @Test
+    fun `only shows transactions received on or after account signup`() = runTest {
+        val beforeSignup = TelebirrTransaction(1L, "Before Signup", 100L, 9_999L)
+        val atSignup = TelebirrTransaction(2L, "At Signup", 200L, 10_000L)
+        val afterSignup = TelebirrTransaction(3L, "After Signup", 300L, 10_001L)
+        val viewModel = SmsViewModel(
+            repository = FakeTransactionRepository(listOf(beforeSignup, atSignup, afterSignup)),
+            defaultDispatcher = testDispatcher,
+            minimumTransactionTimeMillis = 10_000L
+        )
+
+        viewModel.onPermissionEvaluated(granted = true, shouldShowRationale = false, fromPermissionDialog = true)
+        advanceUntilIdle()
+
+        val result = viewModel.uiState.value.contentState as SmsContentState.Success
+        assertEquals(listOf(afterSignup, atSignup), result.filteredTransactions)
+        assertEquals(2, result.totalTransactions)
     }
 
     @Test
@@ -175,7 +210,7 @@ class SmsViewModelTest {
     }
 
     @Test
-    fun `search sorting and limit apply only to parsed transaction records`() {
+    fun `search and limit retain newest first ordering`() {
         val transactions = listOf(
             TelebirrTransaction(1L, "Zoe", 100L, 100L),
             TelebirrTransaction(2L, "Abebe", 300L, 300L),
@@ -185,13 +220,45 @@ class SmsViewModelTest {
         val result = SmsViewModel.applyFilterAndSort(
             transactions = transactions,
             query = "abebe",
-            limit = 1,
-            sortColumn = SortColumn.AMOUNT,
-            sortDirection = SortDirection.DESC
+            limit = 1
         )
 
         assertEquals(listOf(300L), result.map { it.amountMinorUnits })
         assertTrue(result.all { it.senderName == "Abebe" })
+    }
+
+    @Test
+    fun `transaction ordering always puts most recently received messages first`() {
+        val newer = TelebirrTransaction(2L, "New Sender", 200L, 2_000L)
+        val older = TelebirrTransaction(1L, "Old Sender", 100L, 1_000L)
+
+        val result = SmsViewModel.applyFilterAndSort(
+            transactions = listOf(older, newer),
+            query = "",
+            limit = null
+        )
+
+        assertEquals(listOf(newer, older), result)
+    }
+
+    @Test
+    fun `refresh removes transactions whose inbox messages were deleted`() = runTest {
+        val deletedMessage = TelebirrTransaction(1L, "Deleted", 100L, 1_000L)
+        val remainingMessage = TelebirrTransaction(2L, "Remaining", 200L, 2_000L)
+        val repo = FakeTransactionRepository(listOf(deletedMessage, remainingMessage))
+        val viewModel = SmsViewModel(repo, defaultDispatcher = testDispatcher)
+
+        viewModel.onPermissionEvaluated(granted = true, shouldShowRationale = false, fromPermissionDialog = true)
+        advanceUntilIdle()
+
+        repo.transactions = listOf(remainingMessage)
+        repo.changeFlow.tryEmit(Unit)
+        advanceTimeBy(500L)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value.contentState as SmsContentState.Success
+        assertEquals(listOf(remainingMessage), state.allTransactions)
+        assertEquals(1, state.totalTransactions)
     }
 
     @Test

@@ -32,7 +32,7 @@ try {
     $insert->execute([$fullName, $phone, password_hash($password, PASSWORD_DEFAULT), 'active']);
     $userId = (int) $pdo->lastInsertId();
 
-    $select = $pdo->prepare('SELECT * FROM users WHERE id = ?');
+    $select = $pdo->prepare('SELECT *, UNIX_TIMESTAMP(created_at) * 1000 AS created_at_millis FROM users WHERE id = ?');
     $select->execute([$userId]);
     $user = $select->fetch();
 

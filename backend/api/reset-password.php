@@ -29,7 +29,7 @@ try {
         api_error('The temporary password is invalid or expired. Contact the super admin for a new code.', 401, 'INVALID_RESET_CODE');
     }
 
-    $statement = $pdo->prepare('SELECT * FROM users WHERE phone_number = ? AND account_status = ? LIMIT 1 FOR UPDATE');
+    $statement = $pdo->prepare('SELECT *, UNIX_TIMESTAMP(created_at) * 1000 AS created_at_millis FROM users WHERE phone_number = ? AND account_status = ? LIMIT 1 FOR UPDATE');
     $statement->execute([$phone, 'active']);
     $user = $statement->fetch();
     if (!$user) {
