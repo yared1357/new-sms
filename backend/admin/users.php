@@ -123,15 +123,7 @@ if (($_GET['message'] ?? '') === 'reset_generated' && !$resetCode) {
     </style>
 </head>
 <body>
-    <aside class="sidebar">
-        <h2>System Admin</h2>
-        <a href="dashboard.php">Overview</a>
-        <a class="active" href="users.php">Users</a>
-        <a href="subscriptions.php">Subscriptions</a>
-        <a href="plans.php">Plans</a>
-        <a href="payments.php">Payments</a>
-        <a href="reports.php">Reports</a>
-    </aside>
+    <?php require __DIR__ . '/sidebar.php'; ?>
     <main class="main">
         <header><h1>Registered Users</h1></header>
         <?php if ($message !== ''): ?><p class="user-notice" role="status"><?= htmlspecialchars($message) ?></p><?php endif; ?>

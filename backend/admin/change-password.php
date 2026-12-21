@@ -67,15 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </style>
 </head>
 <body>
-    <aside class="sidebar">
-        <h2>System Admin</h2>
-        <a href="dashboard.php">Overview</a>
-        <a href="users.php">Users</a>
-        <a href="subscriptions.php">Subscriptions</a>
-        <a href="plans.php">Plans</a>
-        <a href="payments.php">Payments</a>
-        <a href="reports.php">Reports</a>
-    </aside>
+    <?php require __DIR__ . '/sidebar.php'; ?>
     <main class="main">
         <header><h1>Change Password</h1></header>
         <?php if ($notice !== ''): ?>
@@ -86,7 +78,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
         <section class="password-card">
             <h2>Update your password</h2>
-            <p>Choose a new password with at least 6 characters. You’ll need your current password to confirm this change.</p>
             <form class="password-form" method="post" autocomplete="off">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['admin_password_csrf'], ENT_QUOTES, 'UTF-8') ?>">
                 <label>

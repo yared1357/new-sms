@@ -7,6 +7,10 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
+val apiBaseUrl = providers.gradleProperty("API_BASE_URL")
+    .orElse("http://10.220.44.163/sms/backend/")
+    .get()
+
 android {
     namespace = "com.example"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -21,10 +25,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // PHP backend running on your Mac through the shared hotspot
-        buildConfigField(
-            "String",
-            "API_BASE_URL",
-            "\"http://10.96.216.163/sms/backend/\""
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"$apiBaseUrl\""
         )
     }
 

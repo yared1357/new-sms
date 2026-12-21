@@ -5,6 +5,8 @@ body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--text
 .sidebar h2{font-size:18px;margin:0 0 24px}
 .sidebar a{display:block;color:#dbe7df;text-decoration:none;padding:11px 12px;border-radius:6px;margin:4px 0}
 .sidebar a.active,.sidebar a:hover{background:#225740;color:#fff}
+.sidebar a.package-requests-link{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sidebar-badge{display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#d92d20;color:#fff;font-size:11px;font-weight:700;line-height:1}
 .main{margin-left:220px;padding:24px}
 .main header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}

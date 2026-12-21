@@ -19,6 +19,11 @@ class AccountRepository(
     private val sessionStore: SecureSessionStore = SecureSessionStore(context)
 ) {
     fun savedToken(): String? = sessionStore.readToken()
+    fun cachedProfile(): UserProfile? = sessionStore.readProfile()
+    fun cachedSubscription(): SubscriptionInfo? = sessionStore.readSubscription()
+    fun cacheSubscription(subscription: SubscriptionInfo?) = sessionStore.saveSubscription(subscription)
+    fun cachedSubscriptionStatus(): String? = sessionStore.readSubscriptionStatus()
+    fun cacheSubscriptionStatus(status: String?) = sessionStore.saveSubscriptionStatus(status)
 
     suspend fun register(request: RegisterRequest): AccountResult<AuthData> {
         val validation = validateRegistration(request)
@@ -88,7 +93,9 @@ class AccountRepository(
         val response = send("GET", "api/user-profile.php", null)
         val data = response.optJSONObject("data")
             ?: return AccountResult.Failure(response.optString("message", "Unable to load profile."))
-        return AccountResult.Success(parseUser(data))
+        val profile = parseUser(data)
+        sessionStore.saveProfile(profile)
+        return AccountResult.Success(profile)
     }
 
     suspend fun subscriptionStatus(): AccountResult<SubscriptionStatusData> {
@@ -101,7 +108,8 @@ class AccountRepository(
             plan_name = subscriptionJson.optString("plan_name"),
             start_date = subscriptionJson.optString("start_date"),
             expiry_date = subscriptionJson.optString("expiry_date"),
-            status = subscriptionJson.optString("status")
+            status = subscriptionJson.optString("status"),
+            expiry_at_millis = subscriptionJson.optLong("expiry_at_millis")
         )
         return AccountResult.Success(
             SubscriptionStatusData(
@@ -129,6 +137,32 @@ class AccountRepository(
             )
         }
         return AccountResult.Success(plans)
+    }
+
+    suspend fun requestPackage(planId: Int): AccountResult<Unit> {
+        val response = send("POST", "api/package-request.php", JSONObject().put("plan_id", planId))
+        return if (response.optBoolean("success", false)) {
+            AccountResult.Success(Unit)
+        } else {
+            AccountResult.Failure(response.optString("message", "Unable to send package request."))
+        }
+    }
+
+    suspend fun latestPackageRequest(): AccountResult<PackageRequestStatus?> {
+        val response = send("GET", "api/package-request-status.php", null)
+        val data = response.optJSONObject("data")
+            ?: return AccountResult.Failure(response.optString("message", "Unable to load package request status."))
+        val request = data.optJSONObject("request") ?: return AccountResult.Success(null)
+        return AccountResult.Success(
+            PackageRequestStatus(
+                id = request.optInt("id"),
+                plan_name = request.optString("plan_name"),
+                duration = request.optInt("duration"),
+                price = request.optString("price"),
+                status = request.optString("status"),
+                created_at = request.optString("created_at")
+            )
+        )
     }
 
     suspend fun createPayment(planId: Int): AccountResult<CreatePaymentData> {
@@ -166,8 +200,10 @@ class AccountRepository(
         val userJson = data.optJSONObject("user")
             ?: return AccountResult.Failure("Invalid user response.")
         if (token.isBlank()) return AccountResult.Failure("Server did not return an authentication token.")
+        val user = parseUser(userJson)
         sessionStore.saveToken(token)
-        return AccountResult.Success(AuthData(token, parseUser(userJson)))
+        sessionStore.saveProfile(user)
+        return AccountResult.Success(AuthData(token, user))
     }
 
     private fun parseUser(json: JSONObject): UserProfile = UserProfile(

@@ -45,15 +45,7 @@ $watchlist = $watchlistQuery->fetchAll();
     <link rel="stylesheet" href="../assets/css/admin.css">
 </head>
 <body>
-    <aside class="sidebar">
-        <h2>System Admin</h2>
-        <a class="active" href="dashboard.php">Overview</a>
-        <a href="users.php">Users</a>
-        <a href="subscriptions.php">Subscriptions</a>
-        <a href="plans.php">Plans</a>
-        <a href="payments.php">Payments</a>
-        <a href="reports.php">Reports</a>
-    </aside>
+    <?php require __DIR__ . '/sidebar.php'; ?>
     <main class="main">
         <header class="dashboard-page-header">
             <div>

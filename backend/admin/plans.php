@@ -53,7 +53,7 @@ $messages = [
     'unchanged' => 'No changes were made to the plan.',
     'deleted' => 'Plan deleted.',
     'not_found' => 'That plan could not be found.',
-    'in_use' => 'This plan cannot be deleted because it is linked to subscriptions or payments.',
+    'in_use' => 'This plan cannot be deleted because it is linked to subscriptions, payments, or package requests.',
     'invalid' => 'Please provide a plan name, a valid duration, and a non-negative price.',
 ];
 $message = $messages[$_GET['message'] ?? ''] ?? null;
@@ -126,15 +126,7 @@ $plans = $pdo->query('SELECT * FROM subscription_plans ORDER BY duration ASC')->
     </style>
 </head>
 <body>
-    <aside class="sidebar">
-        <h2>System Admin</h2>
-        <a href="dashboard.php">Overview</a>
-        <a href="users.php">Users</a>
-        <a href="subscriptions.php">Subscriptions</a>
-        <a class="active" href="plans.php">Plans</a>
-        <a href="payments.php">Payments</a>
-        <a href="reports.php">Reports</a>
-    </aside>
+    <?php require __DIR__ . '/sidebar.php'; ?>
     <main class="main">
         <header><h1>Subscription Plans</h1></header>
 

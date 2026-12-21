@@ -23,12 +23,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -37,6 +39,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,9 +60,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -551,6 +558,16 @@ private fun SuspendedScreen(message: String?, onLogoutRequested: () -> Unit) {
 
 @Composable
 private fun ProfileScreen(viewModel: AccountViewModel, state: AccountUiState, onLogoutRequested: () -> Unit) {
+    var deviceNowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val expiryAtMillis = state.subscription?.expiry_at_millis ?: 0L
+
+    androidx.compose.runtime.LaunchedEffect(expiryAtMillis) {
+        while (expiryAtMillis > 0L) {
+            deviceNowMillis = System.currentTimeMillis()
+            kotlinx.coroutines.delay(60_000L)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -640,6 +657,84 @@ private fun ProfileScreen(viewModel: AccountViewModel, state: AccountUiState, on
                     }
                 }
 
+                state.subscription?.let { subscription ->
+                    val remainingMillis = expiryAtMillis - deviceNowMillis
+                    val isApprovedAndActive = subscription.status.equals("active", ignoreCase = true) && remainingMillis > 0L
+                    val expiryLabel = java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM,
+                        java.text.DateFormat.SHORT
+                    ).format(java.util.Date(expiryAtMillis))
+
+                    Text(
+                        "SUBSCRIPTION",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    ProfileInfoItem(label = "PACKAGE", value = subscription.plan_name)
+                    ProfileInfoItem(
+                        label = "STATUS",
+                        value = when {
+                            isApprovedAndActive -> "Approved"
+                            remainingMillis <= 0L -> "Expired"
+                            else -> subscription.status.replaceFirstChar { it.uppercase() }
+                        }
+                    )
+                    ProfileInfoItem(label = "EXPIRES ON", value = expiryLabel)
+                    ProfileInfoItem(
+                        label = "TIME REMAINING",
+                        value = formatRemainingSubscriptionTime(expiryAtMillis, deviceNowMillis)
+                    )
+                }
+
+                Text(
+                    "PACKAGE REQUEST",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                state.latestPackageRequest?.let { request ->
+                    ProfileInfoItem(
+                        label = "PACKAGE",
+                        value = "${request.plan_name} · ${request.duration} ${if (request.duration == 1) "Day" else "Days"} = ETB ${request.price}"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (request.status.equals("approved", ignoreCase = true)) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
+                        ) {
+                            Text(
+                                request.status.replaceFirstChar { it.uppercase() },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                color = if (request.status.equals("approved", ignoreCase = true)) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        TextButton(
+                            onClick = viewModel::loadLatestPackageRequest,
+                            enabled = !state.isRefreshingPackageStatus
+                        ) {
+                            Text(if (state.isRefreshingPackageStatus) "Checking..." else "Refresh status")
+                        }
+                    }
+                } ?: Text(
+                    "No package request yet.",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -693,27 +788,133 @@ private fun ProfileInfoItem(label: String, value: String) {
 
 @Composable
 private fun AuthorizedScreen(viewModel: AccountViewModel, accountCreatedAtMillis: Long?) {
+    val state by viewModel.uiState.collectAsState()
+    val clipboardManager = LocalClipboardManager.current
+    var packageMenuExpanded by remember { mutableStateOf(false) }
+    var selectedPlan by remember { mutableStateOf<PlanData?>(null) }
+    var showRequestConfirmation by remember { mutableStateOf(false) }
+    var paymentNumberCopied by remember { mutableStateOf(false) }
+
+    if (showRequestConfirmation && selectedPlan != null) {
+        val plan = selectedPlan!!
+        AlertDialog(
+            onDismissRequest = { showRequestConfirmation = false },
+            title = { Text("Send package request?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${plan.plan_name}: ${plan.duration} ${if (plan.duration == 1) "Day" else "Days"} = ETB ${plan.price}")
+                    Text("After sending the request, pay with Telebirr to 0926862255. Your package stays pending until the administrator approves it.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRequestConfirmation = false
+                    selectedPlan = null
+                    viewModel.requestPackage(plan)
+                }) { Text("Confirm") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRequestConfirmation = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    state.packageRequestResult?.let { requestResult ->
+        AlertDialog(
+            onDismissRequest = viewModel::clearPackageRequestResult,
+            title = { Text(if (state.packageRequestSucceeded) "Request sent" else "Package request") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(requestResult)
+                    state.submittedPackage?.takeIf { state.packageRequestSucceeded }?.let { submittedPackage ->
+                        Text("Telebirr payment number", style = MaterialTheme.typography.labelLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("0926862255", style = MaterialTheme.typography.titleMedium)
+                            IconButton(onClick = {
+                                clipboardManager.setText(AnnotatedString("0926862255"))
+                                paymentNumberCopied = true
+                            }) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy Telebirr number")
+                            }
+                            if (paymentNumberCopied) Text("Copied", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text("Amount: ETB ${submittedPackage.price}")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::clearPackageRequestResult) { Text("OK") }
+            }
+        )
+    }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box {
+                    OutlinedButton(
+                        onClick = {
+                            packageMenuExpanded = true
+                            if (state.plans.isEmpty()) viewModel.loadPackageOptions()
+                        },
+                        enabled = !state.isLoading
+                    ) { Text("Package") }
+                    DropdownMenu(
+                        expanded = packageMenuExpanded,
+                        onDismissRequest = { packageMenuExpanded = false }
+                    ) {
+                        if (state.plans.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text(if (state.isLoading) "Loading packages..." else "No active packages") },
+                                onClick = { packageMenuExpanded = false },
+                                enabled = false
+                            )
+                        } else {
+                            state.plans.forEach { plan ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text("${plan.duration} ${if (plan.duration == 1) "Day" else "Days"} = ETB ${plan.price}")
+                                            Text(plan.plan_name, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedPlan = plan
+                                        packageMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (selectedPlan != null) {
+                    OutlinedButton(
+                        onClick = { showRequestConfirmation = true },
+                        enabled = !state.isLoading,
+                        modifier = Modifier.widthIn(max = 170.dp)
+                        ) {
+                            Text(
+                                text = "Request ${selectedPlan?.plan_name.orEmpty()}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                }
+            }
+            IconButton(
                 onClick = viewModel::showProfile,
-                modifier = Modifier.height(48.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                modifier = Modifier.height(48.dp).width(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.AccountCircle,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp)
+                    contentDescription = "Profile",
+                    modifier = Modifier.fillMaxSize(.8f),
+                    tint = MaterialTheme.colorScheme.primary
                 )
-                Text("Profile", style = MaterialTheme.typography.labelLarge)
             }
         }
         SmsReaderApp(minimumTransactionTimeMillis = accountCreatedAtMillis)
@@ -726,5 +927,20 @@ private fun CenterMessage(message: String) {
         if (message == "Loading account...") CircularProgressIndicator()
         Spacer(Modifier.height(12.dp))
         Text(message)
+    }
+}
+
+private fun formatRemainingSubscriptionTime(expiryAtMillis: Long, nowMillis: Long): String {
+    val remainingMillis = expiryAtMillis - nowMillis
+    if (remainingMillis <= 0L) return "Expired"
+
+    val remainingMinutes = (remainingMillis + 59_999L) / 60_000L
+    val days = remainingMinutes / (24 * 60)
+    val hours = (remainingMinutes % (24 * 60)) / 60
+    val minutes = remainingMinutes % 60
+    return when {
+        days > 0 -> "$days days, $hours hours remaining"
+        hours > 0 -> "$hours hours, $minutes minutes remaining"
+        else -> "$minutes minutes remaining"
     }
 }

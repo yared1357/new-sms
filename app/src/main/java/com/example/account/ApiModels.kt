@@ -54,7 +54,8 @@ data class SubscriptionInfo(
     val plan_name: String,
     val start_date: String,
     val expiry_date: String,
-    val status: String
+    val status: String,
+    val expiry_at_millis: Long = 0L
 )
 
 data class PlanData(
@@ -64,6 +65,15 @@ data class PlanData(
     val price: String,
     val description: String?,
     val is_active: Boolean
+)
+
+data class PackageRequestStatus(
+    val id: Int,
+    val plan_name: String,
+    val duration: Int,
+    val price: String,
+    val status: String,
+    val created_at: String
 )
 
 data class AvailablePlansData(

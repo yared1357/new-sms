@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -25,6 +26,78 @@ class SecureSessionStore(context: Context) {
     fun readToken(): String? {
         val encrypted = preferences.getString(TOKEN_KEY, null) ?: return null
         return runCatching { decrypt(encrypted) }.getOrNull()
+    }
+
+    fun saveProfile(profile: UserProfile?) {
+        if (profile == null) {
+            preferences.edit().remove(PROFILE_KEY).apply()
+            return
+        }
+        val json = JSONObject().apply {
+            put("id", profile.id)
+            put("full_name", profile.full_name)
+            put("phone_number", profile.phone_number)
+            put("account_status", profile.account_status)
+            put("created_at_millis", profile.created_at_millis)
+        }
+        preferences.edit().putString(PROFILE_KEY, encrypt(json.toString())).apply()
+    }
+
+    fun readProfile(): UserProfile? = preferences.getString(PROFILE_KEY, null)?.let { encrypted ->
+        runCatching {
+            JSONObject(decrypt(encrypted)).let { json ->
+                UserProfile(
+                    id = json.optInt("id"),
+                    full_name = json.optString("full_name"),
+                    phone_number = json.optString("phone_number"),
+                    account_status = json.optString("account_status"),
+                    created_at_millis = json.optLong("created_at_millis")
+                )
+            }
+        }.getOrNull()
+    }
+
+    fun saveSubscription(subscription: SubscriptionInfo?) {
+        if (subscription == null) {
+            preferences.edit().remove(SUBSCRIPTION_KEY).apply()
+            return
+        }
+        val json = JSONObject().apply {
+            put("id", subscription.id)
+            put("plan_name", subscription.plan_name)
+            put("start_date", subscription.start_date)
+            put("expiry_date", subscription.expiry_date)
+            put("status", subscription.status)
+            put("expiry_at_millis", subscription.expiry_at_millis)
+        }
+        preferences.edit().putString(SUBSCRIPTION_KEY, encrypt(json.toString())).apply()
+    }
+
+    fun readSubscription(): SubscriptionInfo? = preferences.getString(SUBSCRIPTION_KEY, null)?.let { encrypted ->
+        runCatching {
+            JSONObject(decrypt(encrypted)).let { json ->
+                SubscriptionInfo(
+                    id = json.optInt("id"),
+                    plan_name = json.optString("plan_name"),
+                    start_date = json.optString("start_date"),
+                    expiry_date = json.optString("expiry_date"),
+                    status = json.optString("status"),
+                    expiry_at_millis = json.optLong("expiry_at_millis")
+                )
+            }
+        }.getOrNull()
+    }
+
+    fun saveSubscriptionStatus(status: String?) {
+        if (status == null) {
+            preferences.edit().remove(SUBSCRIPTION_STATUS_KEY).apply()
+        } else {
+            preferences.edit().putString(SUBSCRIPTION_STATUS_KEY, encrypt(status)).apply()
+        }
+    }
+
+    fun readSubscriptionStatus(): String? = preferences.getString(SUBSCRIPTION_STATUS_KEY, null)?.let { encrypted ->
+        runCatching { decrypt(encrypted) }.getOrNull()
     }
 
     fun clear() {
@@ -69,6 +142,9 @@ class SecureSessionStore(context: Context) {
     companion object {
         private const val KEY_ALIAS = "telebirr_account_session_key"
         private const val TOKEN_KEY = "encrypted_auth_token"
+        private const val PROFILE_KEY = "encrypted_cached_profile"
+        private const val SUBSCRIPTION_KEY = "encrypted_cached_subscription"
+        private const val SUBSCRIPTION_STATUS_KEY = "encrypted_cached_subscription_status"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_LENGTH = 128
     }
