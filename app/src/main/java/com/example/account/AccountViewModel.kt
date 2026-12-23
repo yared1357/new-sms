@@ -125,6 +125,32 @@ class AccountViewModel(private val repository: AccountRepository) : ViewModel() 
         }
     }
 
+    fun closeProfile() {
+        val current = _uiState.value
+        val status = current.subscriptionStatus?.lowercase()
+        val subscription = current.subscription
+        val expiryAtMillis = subscription?.expiry_at_millis ?: 0L
+        val destination = when {
+            status == "suspended" || status == "denied" -> AccountScreen.Suspended
+            status == "none" -> AccountScreen.Authorized
+            status == "active" && expiryAtMillis > System.currentTimeMillis() -> AccountScreen.Authorized
+            status == "active" || status == "expired" -> AccountScreen.Expired
+            else -> AccountScreen.Authorized
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                screen = destination,
+                message = when (destination) {
+                    AccountScreen.Suspended -> "Your subscription is suspended."
+                    AccountScreen.Expired -> "Your subscription is expired or inactive."
+                    else -> null
+                }
+            )
+        }
+    }
+
     fun register(request: RegisterRequest) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, message = null) }

@@ -109,7 +109,9 @@ class AccountRepository(
             start_date = subscriptionJson.optString("start_date"),
             expiry_date = subscriptionJson.optString("expiry_date"),
             status = subscriptionJson.optString("status"),
-            expiry_at_millis = subscriptionJson.optLong("expiry_at_millis")
+            expiry_at_millis = subscriptionJson.optLong("expiry_at_millis"),
+            duration = subscriptionJson.optInt("duration"),
+            price = subscriptionJson.optString("price")
         )
         return AccountResult.Success(
             SubscriptionStatusData(

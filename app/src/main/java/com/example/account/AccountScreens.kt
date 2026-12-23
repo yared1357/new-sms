@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -87,6 +88,10 @@ fun AccountGate(viewModel: AccountViewModel) {
     var showLogoutConfirmation by remember { mutableStateOf(false) }
     val requestLogout = { showLogoutConfirmation = true }
 
+    BackHandler(enabled = state.screen == AccountScreen.Profile) {
+        viewModel.closeProfile()
+    }
+
     SideEffect {
         val activity = context.findActivity() ?: return@SideEffect
         val insetsController = WindowCompat.getInsetsController(activity.window, view)
@@ -101,7 +106,12 @@ fun AccountGate(viewModel: AccountViewModel) {
         AccountScreen.Login -> SmsTableTheme(darkTheme = false) { LoginScreen(viewModel, state) }
         AccountScreen.Register -> SmsTableTheme(darkTheme = false) { RegisterScreen(viewModel, state) }
         AccountScreen.ChangePassword -> SmsTableTheme(darkTheme = false) { TemporaryPasswordScreen(viewModel, state) }
-        AccountScreen.Plans, AccountScreen.Expired -> PlansScreen(viewModel, state, state.screen == AccountScreen.Expired)
+        AccountScreen.Plans, AccountScreen.Expired -> PlansScreen(
+            viewModel,
+            state,
+            state.screen == AccountScreen.Expired,
+            requestLogout
+        )
         AccountScreen.Suspended -> SmsTableTheme(darkTheme = false) { SuspendedScreen(state.message, requestLogout) }
         AccountScreen.Profile -> ProfileScreen(viewModel, state, requestLogout)
         AccountScreen.Authorized -> AuthorizedScreen(viewModel, state.accountCreatedAtMillis)
@@ -474,14 +484,74 @@ private fun AuthScreenFrame(
 }
 
 @Composable
-private fun PlansScreen(viewModel: AccountViewModel, state: AccountUiState, expired: Boolean) {
-    if (expired) {
+private fun PlansScreen(
+    viewModel: AccountViewModel,
+    state: AccountUiState,
+    expired: Boolean,
+    onLogoutRequested: () -> Unit
+) {
+    val clipboardManager = LocalClipboardManager.current
+    var selectedRenewalPlan by remember { mutableStateOf<PlanData?>(null) }
+    var showRenewalConfirmation by remember { mutableStateOf(false) }
+    var paymentNumberCopied by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(expired) {
+        if (expired) {
+            if (state.plans.isEmpty()) viewModel.loadPackageOptions()
+            viewModel.loadLatestPackageRequest()
+        }
+    }
+
+    if (showRenewalConfirmation && selectedRenewalPlan != null) {
+        val plan = selectedRenewalPlan!!
         AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Subscription Expired") },
-            text = { Text(state.message ?: "Renew your subscription to access the SMS dashboard.") },
-            confirmButton = { TextButton(onClick = viewModel::loadPlans) { Text("View Plans") } },
-            dismissButton = {}
+            onDismissRequest = { showRenewalConfirmation = false },
+            title = { Text("Send package request?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${plan.duration} ${if (plan.duration == 1) "Day" else "Days"} = ETB ${plan.price}")
+                    Text("Request ${plan.plan_name} from the administrator?")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRenewalConfirmation = false
+                    selectedRenewalPlan = null
+                    viewModel.requestPackage(plan)
+                }) { Text("Send request") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenewalConfirmation = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    state.packageRequestResult?.let { requestResult ->
+        AlertDialog(
+            onDismissRequest = viewModel::clearPackageRequestResult,
+            title = { Text(if (state.packageRequestSucceeded) "Request sent" else "Package request") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(requestResult)
+                    state.submittedPackage?.takeIf { state.packageRequestSucceeded }?.let { submittedPackage ->
+                        Text("Telebirr payment number", style = MaterialTheme.typography.labelLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("0926862255", style = MaterialTheme.typography.titleMedium)
+                            IconButton(onClick = {
+                                clipboardManager.setText(AnnotatedString("0926862255"))
+                                paymentNumberCopied = true
+                            }) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy Telebirr number")
+                            }
+                            if (paymentNumberCopied) Text("Copied", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text("Amount: ETB ${submittedPackage.price}")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::clearPackageRequestResult) { Text("OK") }
+            }
         )
     }
 
@@ -489,7 +559,82 @@ private fun PlansScreen(viewModel: AccountViewModel, state: AccountUiState, expi
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(if (expired) "Renew Subscription" else "Subscription Plans", style = MaterialTheme.typography.headlineMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (expired) "Renew Subscription" else "Subscription Plans",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineMedium
+            )
+            if (expired) {
+                Button(
+                    onClick = onLogoutRequested,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("Log out")
+                }
+            }
+        }
+        if (expired) {
+            Text(
+                "Your subscription has expired. Renew a package to restore access.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyLarge
+            )
+            state.subscription?.let { subscription ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CURRENT PACKAGE", style = MaterialTheme.typography.labelLarge)
+                        Text(subscription.plan_name, style = MaterialTheme.typography.titleLarge)
+                        if (subscription.duration > 0) {
+                            Text("${subscription.duration} ${if (subscription.duration == 1) "day" else "days"}")
+                        }
+                        if (subscription.price.isNotBlank()) {
+                            Text("ETB ${subscription.price}", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Text(
+                                "Expired",
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        Text("Expired on ${subscription.expiry_date}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Text("Available renewal packages", style = MaterialTheme.typography.titleLarge)
+            state.latestPackageRequest?.let { request ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Latest request: ${request.status.replaceFirstChar { it.uppercase() }}")
+                    TextButton(
+                        onClick = viewModel::loadLatestPackageRequest,
+                        enabled = !state.isRefreshingPackageStatus
+                    ) {
+                        Text(if (state.isRefreshingPackageStatus) "Checking..." else "Refresh")
+                    }
+                }
+            }
+        }
         if (state.isLoading) CircularProgressIndicator()
         state.plans.forEach { plan ->
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -497,8 +642,19 @@ private fun PlansScreen(viewModel: AccountViewModel, state: AccountUiState, expi
                     Text(plan.plan_name, style = MaterialTheme.typography.titleMedium)
                     Text("ETB ${plan.price}", style = MaterialTheme.typography.titleLarge)
                     Text(plan.description ?: "${plan.duration} day subscription")
-                    Button(onClick = { viewModel.createPayment(plan.id) }, enabled = !state.isLoading, modifier = Modifier.fillMaxWidth()) {
-                        Text("Continue")
+                    Button(
+                        onClick = {
+                            if (expired) {
+                                selectedRenewalPlan = plan
+                                showRenewalConfirmation = true
+                            } else {
+                                viewModel.createPayment(plan.id)
+                            }
+                        },
+                        enabled = !state.isLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (expired) "Request this package" else "Continue")
                     }
                 }
             }
@@ -740,7 +896,7 @@ private fun ProfileScreen(viewModel: AccountViewModel, state: AccountUiState, on
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedButton(
-                        onClick = viewModel::refreshSession,
+                        onClick = viewModel::closeProfile,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Back")
@@ -856,12 +1012,16 @@ private fun AuthorizedScreen(viewModel: AccountViewModel, accountCreatedAtMillis
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.layout.Box {
-                    OutlinedButton(
+                    Button(
                         onClick = {
                             packageMenuExpanded = true
                             if (state.plans.isEmpty()) viewModel.loadPackageOptions()
                         },
-                        enabled = !state.isLoading
+                        enabled = !state.isLoading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) { Text("Package") }
                     DropdownMenu(
                         expanded = packageMenuExpanded,

@@ -13,7 +13,9 @@ $user = authenticated_user();
 $pdo = database();
 
 $statement = $pdo->prepare(
-    'SELECT s.*, p.plan_name, UNIX_TIMESTAMP(s.expiry_date) * 1000 AS expiry_at_millis FROM subscriptions s
+    'SELECT s.*, p.plan_name, p.duration, p.price,
+            UNIX_TIMESTAMP(s.expiry_date) * 1000 AS expiry_at_millis
+     FROM subscriptions s
      JOIN subscription_plans p ON p.id = s.plan_id
      WHERE s.user_id = ?
      ORDER BY s.created_at DESC, s.id DESC LIMIT 1'
@@ -50,6 +52,8 @@ json_response([
             'expiry_date' => $subscription['expiry_date'],
             'status' => $subscription['status'],
             'expiry_at_millis' => (int) $subscription['expiry_at_millis'],
+            'duration' => (int) $subscription['duration'],
+            'price' => (string) $subscription['price'],
         ],
     ],
 ]);

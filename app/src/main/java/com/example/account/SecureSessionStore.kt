@@ -69,6 +69,8 @@ class SecureSessionStore(context: Context) {
             put("expiry_date", subscription.expiry_date)
             put("status", subscription.status)
             put("expiry_at_millis", subscription.expiry_at_millis)
+            put("duration", subscription.duration)
+            put("price", subscription.price)
         }
         preferences.edit().putString(SUBSCRIPTION_KEY, encrypt(json.toString())).apply()
     }
@@ -82,7 +84,9 @@ class SecureSessionStore(context: Context) {
                     start_date = json.optString("start_date"),
                     expiry_date = json.optString("expiry_date"),
                     status = json.optString("status"),
-                    expiry_at_millis = json.optLong("expiry_at_millis")
+                    expiry_at_millis = json.optLong("expiry_at_millis"),
+                    duration = json.optInt("duration"),
+                    price = json.optString("price")
                 )
             }
         }.getOrNull()
